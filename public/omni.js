@@ -6,7 +6,7 @@ let cfg={ip:"",guid:"",on:false};
 try{ cfg=Object.assign(cfg,JSON.parse(Store.get("odc:omni")||"{}")); }catch(e){}
 
 const box=document.createElement("div"); box.className="panel";
-box.innerHTML='<h2>Target OMNI</h2><p class="lede">Your board and this device must be on the same Wi-Fi.</p>'
+box.innerHTML='<h2>Target OMNI</h2><p class="lede">Your board and this device must be on the same Wi-Fi. Find the board\u2019s IP in your router\u2019s list of connected devices.</p>'
  +'<label class="field"><span>Board IP address</span><input id="omIp" inputmode="decimal" placeholder="192.168.1.50"></label>'
  +'<label class="field"><span>Board GUID (only if asked)</span><input id="omGuid"></label>'
  +'<button class="btn" id="omBtn">Connect board</button><button class="btn quiet" id="omPull">Darts are out</button>'
@@ -36,6 +36,7 @@ function open(){
   catch(e){ O.want=false; status("This browser blocks the board connection. Try Chrome on Android or a computer."); return; }
   status("Connecting...");
   O.ws.onmessage=e=>frame(String(e.data));
+  O.quiet=setTimeout(again,10000); /* give up on a silent attempt and retry */
   O.ws.onclose=again;
 }
 function frame(f){
@@ -131,39 +132,4 @@ $("omBtn").onclick=()=>{
 };
 $("omPull").onclick=()=>{ command("ForcePlayerChange"); pulled(); };
 if(cfg.on&&validIp(cfg.ip)){ O.want=true; open(); button(); }
-})();
-
-/* Find my board: ask each address on the usual home networks whether anything answers on the OMNI port. */
-(()=>{
-  const btn=document.createElement("button"), msg=$("omMsg");
-  btn.className="btn quiet"; btn.textContent="Find my board";
-  $("omIp").closest("label").before(btn);
-  /* only an OMNI-style hello counts; some networks "answer" plain web requests on every address */
-  const answers=ip=>new Promise(done=>{
-    let ws;
-    const end=ok=>{ clearTimeout(t); if(ws){ ws.onmessage=ws.onerror=ws.onclose=null; ws.close(); } done(ok); };
-    const t=setTimeout(()=>end(false),7000);
-    try{ ws=new WebSocket("ws://"+ip+":8765/socket.io/?EIO=4&transport=websocket"); }catch(e){ return end(false); }
-    ws.onmessage=e=>end(String(e.data).startsWith('0{'));
-    ws.onerror=ws.onclose=()=>end(false);
-  });
-  btn.onclick=async()=>{
-    if($("omBtn").textContent!=="Connect board"){ msg.textContent="Disconnect the board first."; return; }
-    btn.disabled=true;
-    let found=[];
-    for(const net of ["192.168.1.","192.168.0.","192.168.4.","10.0.0."]){
-      msg.textContent="Searching "+net+"x. If your browser asks, allow local network access.";
-      for(let i=1;i<255;i+=32){
-        const ips=Array.from({length:Math.min(32,255-i)},(_,k)=>net+(i+k));
-        const ok=await Promise.all(ips.map(answers));
-        found=found.concat(ips.filter((_,k)=>ok[k]));
-      }
-      if(found.length) break;
-    }
-    btn.disabled=false;
-    if(!found.length){ msg.textContent="No board found. Check it is on and on this Wi-Fi, allow local network access, then try again."; return; }
-    $("omIp").value=found[0];
-    if(found.length>1){ msg.textContent="Found more than one: "+found.join(", ")+". Put yours in the box and connect."; return; }
-    $("omBtn").click();
-  };
 })();
