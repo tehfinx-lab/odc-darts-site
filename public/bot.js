@@ -19,6 +19,7 @@ function throwAt(t,sd){
   return {score:n*m,label:["","D","T"][m-1]+n};
 }
 const SD={30:28.3,40:20.5,50:16.2,60:13.3,70:11,80:9.2,90:7.6};
+window.botSD=SD;
 let mode="two", timer=null;
 const label=document.createElement("label"); label.className="field"; label.style.margin="0";
 label.innerHTML='<span>Game type</span><select id="inMode"><option value="two">Two players</option><option value="solo">Solo practice</option>'
