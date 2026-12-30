@@ -133,3 +133,53 @@ $("omBtn").onclick=()=>{
 $("omPull").onclick=()=>{ command("ForcePlayerChange"); pulled(); };
 if(cfg.on&&validIp(cfg.ip)){ O.want=true; open(); button(); }
 })();
+
+/* Find my board. Step 1: a quick web request shows which addresses answer at all.
+   Step 2: only those are asked for the OMNI hello. Stops at the first board. */
+(()=>{
+  const btn=document.createElement("button"), msg=$("omMsg");
+  btn.className="btn quiet"; btn.textContent="Find my board";
+  $("omIp").closest("label").before(btn);
+  let run=0;
+  const ping=async(ip,ms)=>{
+    const stop=new AbortController(), t=setTimeout(()=>stop.abort(),ms);
+    try{ await fetch("http://"+ip+":8765/",{mode:"no-cors",cache:"no-store",targetAddressSpace:"local",signal:stop.signal}); return true; }
+    catch(e){ return false; }
+    finally{ clearTimeout(t); }
+  };
+  const isOmni=ip=>new Promise(done=>{
+    let ws;
+    const end=ok=>{ clearTimeout(t); if(ws){ ws.onmessage=ws.onerror=ws.onclose=null; ws.close(); } done(ok); };
+    const t=setTimeout(()=>end(false),4000);
+    try{ ws=new WebSocket("ws://"+ip+":8765/socket.io/?EIO=4&transport=websocket"); }catch(e){ return end(false); }
+    ws.onmessage=e=>end(String(e.data).startsWith("0{"));
+    ws.onerror=ws.onclose=()=>end(false);
+  });
+  const stop=()=>{ run++; btn.textContent="Find my board"; };
+  $("omBtn").addEventListener("click",stop);
+  btn.onclick=async()=>{
+    if(btn.textContent!=="Find my board"){ stop(); msg.textContent="Search stopped."; return; }
+    if($("omBtn").textContent!=="Connect board"){ msg.textContent="Disconnect the board first."; return; }
+    const me=++run; btn.textContent="Stop searching";
+    msg.textContent="If your browser asks, tap Allow.";
+    await ping("192.168.0.1",8000); /* gives time to answer the permission question */
+    const last=$("omIp").value.replace(/\d+$/,"");
+    const nets=[...new Set([last,"192.168.0.","192.168.1.","192.168.4.","10.0.0."])].filter(n=>/^(192\.168\.\d+|10\.\d+\.\d+)\.$/.test(n));
+    for(const net of nets){
+      for(let i=1;i<255;i+=64){
+        if(me!==run) return;
+        msg.textContent="Searching "+net+"x ("+Math.round(i/254*100)+"%)";
+        const ips=Array.from({length:Math.min(64,255-i)},(_,k)=>net+(i+k));
+        const up=await Promise.all(ips.map(ip=>ping(ip,1500)));
+        const maybe=ips.filter((_,k)=>up[k]);
+        for(let j=0;j<maybe.length;j+=16){
+          if(me!==run) return;
+          const some=maybe.slice(j,j+16), ok=await Promise.all(some.map(isOmni));
+          const hit=some[ok.indexOf(true)];
+          if(hit&&me===run){ $("omIp").value=hit; $("omBtn").click(); return; }
+        }
+      }
+    }
+    stop(); msg.textContent="No board found. Check it is on and on this Wi-Fi, or type its IP.";
+  };
+})();
