@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ODC iPhone board test</title>
+<body style="font-family:sans-serif;background:#030c08;color:#fff;padding:20px;font-size:18px">
+<h2>iPhone board test</h2>
+<p>Board IP: <input id="ip" inputmode="decimal" style="font-size:18px;width:11em"> <button id="go" style="font-size:18px;padding:8px 16px">Test</button></p>
+<pre id="out" style="white-space:pre-wrap"></pre>
+<script>
+const out=document.getElementById("out"), say=t=>out.textContent+=t+"\n";
+const limit=ms=>{ const a=new AbortController(); setTimeout(()=>a.abort(),ms); return a.signal; };
+async function get(name,url,mode){
+  try{
+    const r=await fetch(url,{mode,cache:"no-store",targetAddressSpace:"local",signal:limit(10000)});
+    say(name+": WORKS"+(mode==="cors"?" ("+(await r.text()).slice(0,40)+")":""));
+  }catch(e){ say(name+": failed ("+e.name+")"); }
+}
+function socket(url){
+  return new Promise(done=>{
+    let ws; const end=t=>{ say("1 Live connection: "+t); if(ws){ ws.onmessage=ws.onerror=null; ws.close(); } clearTimeout(timer); done(); };
+    const timer=setTimeout(()=>end("failed (no answer)"),10000);
+    try{ ws=new WebSocket(url); }catch(e){ return end("blocked ("+e.name+")"); }
+    ws.onmessage=()=>end("WORKS"); ws.onerror=()=>end("failed");
+  });
+}
+document.getElementById("go").onclick=async()=>{
+  const ip=document.getElementById("ip").value.trim(); out.textContent="";
+  say(navigator.userAgent); say("Page: "+location.protocol);
+  await socket("ws://"+ip+":8765/socket.io/?EIO=4&transport=websocket");
+  await get("2 Reach board","http://"+ip+":8765/","no-cors");
+  await get("3 Read board","http://"+ip+":8765/socket.io/?EIO=4&transport=polling","cors");
+  say("Finished. Screenshot this.");
+};
+</script>
+</body>
