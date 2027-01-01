@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        ODC iPhone board test
-// @match       https://onlinedartscircuit.co.uk/iphone-test.html*
+// @match       *://*.onlinedartscircuit.co.uk/iphone-test*
 // @grant       GM.xmlHttpRequest
 // ==/UserScript==
 (()=>{
