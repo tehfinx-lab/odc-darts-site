@@ -30,9 +30,22 @@ function again(){
   status("Cannot reach the board. Retrying. Check the IP, the Wi-Fi and that local network access is allowed.");
   O.timer=setTimeout(open,Math.min(10000,500*2**O.retry++));
 }
+/* iPhone: Safari blocks the socket, so the ODC add-on carries the messages */
+let bridgeId=0;
+function bridge(ip){
+  const id=++bridgeId, post=(type,data)=>window.postMessage({odc:"to",type,id,ip,data},location.origin);
+  const sock={readyState:1,onmessage:null,onclose:null,send:d=>post("send",d),close(){ window.removeEventListener("message",hear); post("close"); }};
+  function hear(e){
+    const m=e.data;
+    if(e.source!==window||!m||m.odc!=="from"||m.id!==id) return;
+    if(m.type==="data"){ if(sock.onmessage) sock.onmessage({data:m.data}); }
+    else if(sock.onclose) sock.onclose();
+  }
+  window.addEventListener("message",hear); post("open"); return sock;
+}
 function open(){
   drop();
-  try{ O.ws=new WebSocket("ws://"+cfg.ip+":8765/socket.io/?EIO=4&transport=websocket"); }
+  try{ O.ws=document.documentElement.dataset.odcBridge? bridge(cfg.ip) : new WebSocket("ws://"+cfg.ip+":8765/socket.io/?EIO=4&transport=websocket"); }
   catch(e){ O.want=false; status("This browser blocks the board connection. Try Chrome on Android or a computer."); return; }
   status("Connecting...");
   O.ws.onmessage=e=>frame(String(e.data));
